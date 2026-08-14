@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Login — Lifestyle Day</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="sponsor-strip">Sponsored by Herbalife</div>
+  <div class="wrap">
+    <div class="card">
+      <h1 class="page-title" id="formTitle">Log In</h1>
+      <p class="subtitle" id="formSubtitle">Access your club's admin panel.</p>
+
+      <form id="authForm">
+        <div id="nameField" style="display:none;">
+          <label for="name">Full Name</label>
+          <input type="text" id="name" />
+          <p class="hint">Use your real name — this is how members and the main admin will identify your club.</p>
+        </div>
+
+        <label for="email">Email</label>
+        <input type="email" id="email" required />
+
+        <label for="password">Password</label>
+        <div class="password-field">
+          <input type="password" id="password" required minlength="6" />
+          <button type="button" class="eye-toggle" id="eyeToggle" aria-label="Show password">
+            <svg id="eyeIcon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+        <div id="strengthMeter" class="strength-meter" style="display:none;">
+          <div class="strength-bar"><div class="strength-fill" id="strengthFill"></div></div>
+          <span class="strength-label" id="strengthLabel"></span>
+        </div>
+
+        <div class="btn-row">
+          <button type="submit" id="submitBtn">Log In</button>
+        </div>
+      </form>
+
+      <p class="hint" style="margin-top:20px;">
+        New club owner?
+        <a href="#" id="toggleMode">Create an account</a>
+      </p>
+      <p class="hint" id="forgotRow">
+        <a href="#" id="forgotPassword">Forgot password?</a>
+      </p>
+    </div>
+    <footer class="site-footer">
+      © 2026 All rights reserved. Developed by <a href="https://sparkshums.netlify.app" target="_blank" rel="noopener">Spark Shums</a>
+    </footer>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="utils.js"></script>
+  <script>
+    let mode = "login"; // or "signup"
+
+    const nameField = document.getElementById("nameField");
+    const formTitle = document.getElementById("formTitle");
+    const formSubtitle = document.getElementById("formSubtitle");
+    const submitBtn = document.getElementById("submitBtn");
+    const toggleMode = document.getElementById("toggleMode");
+    const strengthMeter = document.getElementById("strengthMeter");
+    const forgotRow = document.getElementById("forgotRow");
+    const forgotPassword = document.getElementById("forgotPassword");
+
+    forgotPassword.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("email").value.trim();
+      if (!email) {
+        alert("Enter your email above first, then click \"Forgot password?\" again.");
+        return;
+      }
+      try {
+        await auth.sendPasswordResetEmail(email);
+        alert("A password reset link has been sent to " + email + ".");
+      } catch (err) {
+        alert(err.message || "Couldn't send the reset email. Please check the address and try again.");
+      }
+    });
+
+    // ---- Show/hide password ----
+    const pwInput = document.getElementById("password");
+    const eyeToggle = document.getElementById("eyeToggle");
+    const eyeIcon = document.getElementById("eyeIcon");
+    const EYE_OPEN = `<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>`;
+    const EYE_CLOSED = `<path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a20.6 20.6 0 0 1 5.06-6.06M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a20.6 20.6 0 0 1-3.22 4.44"></path><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line>`;
+    eyeToggle.addEventListener("click", () => {
+      const showing = pwInput.type === "text";
+      pwInput.type = showing ? "password" : "text";
+      eyeIcon.innerHTML = showing ? EYE_OPEN : EYE_CLOSED;
+      eyeToggle.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+    });
+
+    // ---- Live password strength (signup only) ----
+    function scorePassword(pw) {
+      let score = 0;
+      if (pw.length >= 6) score++;
+      if (pw.length >= 10) score++;
+      if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+      if (/[0-9]/.test(pw)) score++;
+      if (/[^A-Za-z0-9]/.test(pw)) score++;
+      return score; // 0-5
+    }
+    function updateStrengthMeter() {
+      if (mode !== "signup") return;
+      const pw = pwInput.value;
+      const fill = document.getElementById("strengthFill");
+      const label = document.getElementById("strengthLabel");
+      if (!pw) {
+        strengthMeter.style.display = "none";
+        return;
+      }
+      strengthMeter.style.display = "flex";
+      const score = scorePassword(pw);
+      const levels = [
+        { pct: 20, color: "var(--danger)", text: "Very weak" },
+        { pct: 40, color: "var(--danger)", text: "Weak" },
+        { pct: 60, color: "var(--warn)", text: "Fair" },
+        { pct: 80, color: "var(--accent)", text: "Good" },
+        { pct: 100, color: "var(--accent-dark)", text: "Strong" },
+      ];
+      const level = levels[Math.min(score, 5) - 1] || levels[0];
+      fill.style.width = level.pct + "%";
+      fill.style.background = level.color;
+      label.textContent = level.text;
+      label.style.color = level.color;
+    }
+    pwInput.addEventListener("input", updateStrengthMeter);
+
+    toggleMode.addEventListener("click", (e) => {
+      e.preventDefault();
+      mode = mode === "login" ? "signup" : "login";
+      if (mode === "signup") {
+        nameField.style.display = "block";
+        formTitle.textContent = "Create Club Owner Account";
+        formSubtitle.textContent = "Sign up once — you'll get your own permanent registration link to share with your members.";
+        submitBtn.textContent = "Create Account";
+        toggleMode.textContent = "Already have an account? Log in";
+        forgotRow.style.display = "none";
+        updateStrengthMeter();
+      } else {
+        nameField.style.display = "none";
+        formTitle.textContent = "Log In";
+        formSubtitle.textContent = "Access your club's admin panel.";
+        submitBtn.textContent = "Log In";
+        toggleMode.textContent = "Create an account";
+        forgotRow.style.display = "block";
+        strengthMeter.style.display = "none";
+      }
+    });
+
+    document.getElementById("authForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      submitBtn.disabled = true;
+
+      try {
+        if (mode === "signup") {
+          const name = document.getElementById("name").value.trim();
+          if (!name) {
+            alert("Please enter your name.");
+            submitBtn.disabled = false;
+            return;
+          }
+          const cred = await auth.createUserWithEmailAndPassword(email, password);
+          await dbs[0].collection("users").doc(cred.user.uid).set({
+            name,
+            email,
+            role: "owner",
+            enabled: true,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          });
+        } else {
+          await auth.signInWithEmailAndPassword(email, password);
+        }
+        window.location.href = "admin.html";
+      } catch (err) {
+        alert(err.message || "Something went wrong. Please try again.");
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

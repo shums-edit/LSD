@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Admin Panel — Lifestyle Day</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">Lifestyle Day — Registration</div>
+    <div class="sponsor-line">Sponsored by Herbalife</div>
+    <div class="topbar-side">
+      <span class="who" id="whoLabel"></span>
+      <button class="secondary" id="logoutBtn">Log Out</button>
+    </div>
+  </div>
+
+  <div class="wrap wide" id="app">
+    <div class="status-msg">Loading…</div>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="utils.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

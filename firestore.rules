@@ -1,0 +1,59 @@
+// Paste this into Firestore → Rules on BOTH the primary and backup projects.
+// (The backup project won't have "users" docs written to it, but the same
+// rules file works fine there — those checks just won't match anything.)
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function role() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (role() == 'admin' || role() == 'superadmin');
+    }
+
+    function isOwner(ownerUid) {
+      return isSignedIn() && request.auth.uid == ownerUid;
+    }
+
+    // users: each person can read/update their own doc; admins can read/update any.
+    // Anyone (even signed-out visitors on the registration form) can READ a
+    // single owner's doc, to check their name + whether their link is enabled.
+    match /users/{uid} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isOwner(uid) || isAdmin();
+      allow delete: if false;
+    }
+
+    // registrations: public can CREATE (submit the form) but never read/update/delete.
+    // Club owners can read/update/delete only their own club's entries.
+    // Admins can read/update/delete everything.
+    match /registrations/{regId} {
+      allow create: if true;
+      allow read: if isAdmin() || isOwner(resource.data.ownerUid);
+      allow update: if isAdmin() || isOwner(resource.data.ownerUid);
+      allow delete: if isAdmin() || isOwner(resource.data.ownerUid);
+    }
+
+    // settings: ticket price. Everyone can read it (needed on the public
+    // registration form); only admins can change it.
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // meta: the global token counter. Anyone submitting the form needs to
+    // increment it; only admins should ever read/write it directly otherwise.
+    match /meta/{docId} {
+      allow read, write: if true;
+    }
+  }
+}

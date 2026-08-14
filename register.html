@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lifestyle Day Registration Form</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="page-hero">
+    <div class="hero-title">Lifestyle Day Registration Form</div>
+    <div class="hero-sponsor">Sponsored by Herbalife</div>
+  </div>
+  <div class="wrap">
+    <div id="app">
+      <div class="status-msg">Loading…</div>
+    </div>
+    <footer class="site-footer">
+      © 2026 All rights reserved. Developed by <a href="https://sparkshums.netlify.app" target="_blank" rel="noopener">Spark Shums</a>
+    </footer>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="utils.js"></script>
+  <script>
+    const app = document.getElementById("app");
+    const params = new URLSearchParams(window.location.search);
+    const ownerId = params.get("owner");
+
+    async function init() {
+      if (!ownerId) {
+        app.innerHTML = `<div class="status-msg">This registration link is invalid. Please contact your admin or club owner.</div>`;
+        return;
+      }
+
+      let owner;
+      try {
+        owner = await getUserDoc(ownerId);
+      } catch (e) {
+        app.innerHTML = `<div class="status-msg">Something went wrong loading this form. Please try again in a moment.</div>`;
+        return;
+      }
+
+      if (!owner || owner.enabled === false) {
+        app.innerHTML = `<div class="status-msg">Registrations are closed. Please contact your admin or club owner.</div>`;
+        return;
+      }
+
+      const price = await getTicketPrice();
+      renderForm(owner, price);
+    }
+
+    function renderForm(owner, price) {
+      app.innerHTML = `
+        <div class="card">
+          <p class="subtitle" style="margin-bottom:0;">Registering under ${escapeHtml(owner.name || "Club")}</p>
+
+          <form id="regForm">
+            <label for="name">Full Name</label>
+            <input type="text" id="name" required />
+
+            <label for="phone">Phone Number</label>
+            <input type="tel" id="phone" required pattern="[0-9]{10}" placeholder="10-digit number" />
+
+            <label for="tickets">Number of Tickets</label>
+            <input type="number" id="tickets" min="1" value="1" required />
+
+            <label>Total Amount</label>
+            <div class="amount-display" id="amountDisplay">${formatMoney(price)}</div>
+
+            <div class="btn-row">
+              <button type="submit" id="submitBtn">Submit</button>
+            </div>
+          </form>
+        </div>
+      `;
+
+      const ticketsInput = document.getElementById("tickets");
+      const amountDisplay = document.getElementById("amountDisplay");
+      const updateAmount = () => {
+        const count = Math.max(1, parseInt(ticketsInput.value || "1", 10));
+        amountDisplay.textContent = formatMoney(count * price);
+      };
+      ticketsInput.addEventListener("input", updateAmount);
+
+      document.getElementById("regForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const submitBtn = document.getElementById("submitBtn");
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Submitting…";
+
+        const name = document.getElementById("name").value.trim();
+        const phone = document.getElementById("phone").value.trim();
+        const ticketCount = Math.max(1, parseInt(ticketsInput.value || "1", 10));
+        const amount = ticketCount * price;
+
+        try {
+          const token = await getNextToken();
+          await getWriteDb().collection("registrations").add({
+            name,
+            phone,
+            ticketCount,
+            amount,
+            token,
+            ownerUid: owner.id,
+            ownerName: owner.name || "",
+            status: "pending",
+            deleted: false,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+          });
+          renderConfirmation({ name, phone, ticketCount, amount, token });
+        } catch (err) {
+          alert("Submission failed. Please try again.");
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Submit";
+        }
+      });
+    }
+
+    function renderConfirmation({ name, ticketCount, amount, token }) {
+      app.innerHTML = `
+        <div class="card">
+          <h1 class="page-title">You're registered!</h1>
+          <div class="confirm-row"><span class="k">Name</span><span class="v">${escapeHtml(name)}</span></div>
+          <div class="confirm-row"><span class="k">Tickets</span><span class="v">${ticketCount}</span></div>
+          <div class="confirm-row"><span class="k">Total Amount</span><span class="v">${formatMoney(amount)}</span></div>
+
+          <div class="token-box">
+            <div class="token-label">Your Token Number</div>
+            <div class="token-num">${token}</div>
+          </div>
+
+          <p class="screenshot-note">Please take a screenshot of this confirmation for your records.</p>
+        </div>
+      `;
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    init();
+  </script>
+</body>
+</html>
